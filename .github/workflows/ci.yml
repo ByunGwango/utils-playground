@@ -1,0 +1,60 @@
+name: ci
+on:
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: "target list"
+        required: true
+        default: "all"
+        type: string
+      timeout_minutes:
+        description: "timeout"
+        required: true
+        default: "360"
+        type: string
+      dry_run:
+        description: "dry run (1/0)"
+        required: false
+        default: "0"
+        type: string
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(inputs.timeout_minutes) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: space
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /usr/local/share/boost /opt/hostedtoolcache/CodeQL \
+            /usr/local/lib/node_modules /usr/share/swift /opt/microsoft \
+            /usr/local/share/powershell /opt/az /usr/local/aws-sam-cli \
+            /usr/share/miniconda /opt/conda /home/linuxbrew/.linuxbrew || true
+          sudo apt-get clean
+          sudo mkdir -p /mnt/dfh_work
+          sudo chown -R "$USER":"$USER" /mnt/dfh_work || true
+          df -h / /mnt 2>/dev/null || df -h
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests "telethon==1.46.0" cryptg fusepy
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq p7zip-full fuse3 libfuse2t64 || \
+            sudo apt-get install -y -qq p7zip-full fuse3 libfuse2
+      - name: sync
+        env:
+          FOLDERS: ${{ inputs.targets }}
+          CHECK_ONLY: ${{ inputs.dry_run }}
+          VOLUME_MIB: "4000"
+          UPLOAD_WORKERS: "12"
+          PREFETCH_AHEAD: "8"
+          PREFETCH_WORKERS: "8"
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          TG_SESSION_1: ${{ secrets.TG_SESSION_1 }}
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+        run: python -u sync.py
