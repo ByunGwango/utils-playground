@@ -252,7 +252,7 @@ class HFFuse(Operations):
             headers['Authorization'] = 'Bearer ' + self.token
         last = None
         sess = self._session()
-        for attempt in range(1, 9):
+        for attempt in range(1, 21):
             have = os.path.getsize(local) if os.path.exists(local) else 0
             if have == expected:
                 break
@@ -267,7 +267,7 @@ class HFFuse(Operations):
                               allow_redirects=True) as r:
                     if r.status_code == 429:
                         last = '429'
-                        time.sleep(20)
+                        time.sleep(30)
                         continue
                     if r.status_code not in (200, 206):
                         last = 'HTTP %d %s' % (r.status_code, r.text[:120])

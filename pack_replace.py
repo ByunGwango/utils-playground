@@ -47,6 +47,30 @@ TASKS = [
 ]
 
 _tls = threading.local()
+_rate_lock = threading.Lock()
+_block_until = [0.0]
+_cooldown = [10.0]
+_last_429 = [0.0]
+
+def wait_rate():
+    while True:
+        with _rate_lock:
+            delay = _block_until[0] - time.time()
+        if delay <= 0:
+            return
+        time.sleep(min(delay, 5.0))
+
+def note_429():
+    with _rate_lock:
+        now = time.time()
+        if now - _last_429[0] < 40:
+            _cooldown[0] = min(300.0, _cooldown[0] * 2)
+        else:
+            _cooldown[0] = 10.0
+        _last_429[0] = now
+        _block_until[0] = max(_block_until[0], now + _cooldown[0])
+        cd = _cooldown[0]
+    log('hf 429 cooldown %.0fs' % cd)
 
 def get_session():
     s = getattr(_tls, 's', None)
@@ -104,16 +128,22 @@ def download_file(repo, path, dest, expected_size):
         headers['Authorization'] = 'Bearer ' + HF_TOKEN
     tmp = dest + '.part'
     last = None
-    for attempt in range(1, 10):
+    attempt = 0
+    while attempt < 120:
+        attempt += 1
+        wait_rate()
         try:
             s = get_session()
             with s.get(url, headers=headers, stream=True, timeout=(30, 180), allow_redirects=True) as r:
                 if r.status_code == 429:
                     last = '429'
-                    time.sleep(15 + attempt * 3)
+                    r.close()
+                    note_429()
+                    attempt -= 1
                     continue
                 if r.status_code != 200:
                     last = 'HTTP %s %s' % (r.status_code, r.text[:100])
+                    r.close()
                     time.sleep(min(20, attempt * 2))
                     continue
                 with open(tmp, 'wb') as f:
