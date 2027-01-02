@@ -1,6 +1,8 @@
 name: inspect
 on:
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   inspect:
     runs-on: ubuntu-latest
@@ -16,4 +18,11 @@ jobs:
         env:
           K1: ${{ secrets.K1 }}
           K2: ${{ secrets.K2 }}
-        run: python -u inspect_sessions.py
+        run: |
+          python -u inspect_sessions.py > out.txt 2>&1 || true
+          cat out.txt
+          git config user.name "helper"
+          git config user.email "helper@users.noreply.github.com"
+          git add out.txt
+          git commit -m "out" || true
+          git push || true
