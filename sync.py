@@ -476,6 +476,7 @@ async def process_folder(client, entity, item, workdir):
                     folder, mid, fn, size, exp_fn, VOLUME_BYTES))
             existing_sizes[idx] = size
         old_by_id = {exp['msg_id']: exp for exp in old_files}
+        targets_by_msg = {mid: idx for idx, mid in missing_targets.items()}
         for mid in old_ids:
             if mid in existing_ids:
                 continue
@@ -483,9 +484,20 @@ async def process_folder(client, entity, item, workdir):
             msg = by_id[mid]
             fn = get_filename(msg)
             size = getattr(getattr(msg, 'document', None), 'size', None)
-            if fn != exp['file_name'] or size != exp['size']:
+            ok_old = (fn == exp['file_name'] and size == exp['size'])
+            ok_new = False
+            if mid in targets_by_msg:
+                idx = targets_by_msg[mid]
+                exp_fn = '%s.%03d' % (base_name, idx)
+                if idx < expected_parts:
+                    ok_new = (fn == exp_fn and size == VOLUME_BYTES)
+                else:
+                    ok_new = (fn == exp_fn and size is not None)
+            if not (ok_old or ok_new):
                 raise RuntimeError('unexpected old state %s msg %s: got %r/%r expected %r/%r' % (
                     folder, mid, fn, size, exp['file_name'], exp['size']))
+            if ok_new:
+                log('OVERWRITE_PARTIAL_VOLUME', folder, idx, mid, fn, size)
         log('resume initial state verified existing=%d missing=%d extra=%d' % (
             len(existing), len(missing_targets), len(plan_extra_ids)))
     else:
